@@ -18,7 +18,9 @@ Mando for Mac comes in two editions. The iPhone, iPad and Apple Watch app works 
 **Full edition**
 
 ```sh
-brew install --cask enrique53xd/mando/mando
+brew tap enrique53xd/mando
+brew trust enrique53xd/mando
+brew install --cask mando
 ```
 
 or download `Mando.dmg` from the [latest release](https://github.com/Enrique53xD/mando/releases/latest) and drag Mando to Applications.
