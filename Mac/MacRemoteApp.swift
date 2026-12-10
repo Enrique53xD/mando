@@ -470,7 +470,7 @@ private struct StoreEditionPage: View {
                     "Your iPhone always draws it as an arrow. To see other shapes, install the full edition.")
             section("Updates", "Updates come from the App Store.")
             section("Full Edition",
-                    "Download it from GitHub, or run:\nbrew install --cask enrique53xd/mando/mando\nBefore installing it, quit this one (both use port 7420) and move it to the Trash (both are named Mando).")
+                    "Download it from GitHub, or run:\nbrew tap enrique53xd/mando && brew trust enrique53xd/mando && brew install --cask mando\nBefore installing it, quit this one (both use port 7420) and move it to the Trash (both are named Mando).")
 
             HoverRow(action: {
                 NSWorkspace.shared.open(URL(string: "https://github.com/Enrique53xD/mando/releases/latest")!)

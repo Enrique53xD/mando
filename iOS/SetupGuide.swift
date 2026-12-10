@@ -82,7 +82,7 @@ struct SetupGuide: View {
 
 /// The two editions of the Mac app and what differs.
 struct MacEditions: View {
-    private static let brew = "brew install --cask enrique53xd/mando/mando"
+    private static let brew = "brew tap enrique53xd/mando && brew trust enrique53xd/mando && brew install --cask mando"
 
     var body: some View {
         List {

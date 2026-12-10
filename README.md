@@ -7,7 +7,9 @@ Control your Mac from your iPhone, iPad or Apple Watch: trackpad and keyboard, l
 **Mac**, full edition:
 
 ```sh
-brew install --cask enrique53xd/mando/mando
+brew tap enrique53xd/mando
+brew trust enrique53xd/mando
+brew install --cask mando
 ```
 
 or get `Mando.dmg` from the [latest release](https://github.com/Enrique53xD/mando/releases/latest). It updates itself.
