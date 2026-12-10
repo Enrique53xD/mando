@@ -28,28 +28,31 @@ packages:
   swift-nio-ssh:
     url: https://github.com/Wellz26/swift-nio-ssh.git
     exactVersion: 0.3.8
-  Sparkle:
-    url: https://github.com/sparkle-project/Sparkle
-    from: 2.10.1
 
 targets:
+  # Mac App Store edition (this branch): sandboxed, no Sparkle, no private API. See docs/EDITIONS.md.
   MacRemote:
     type: application
     platform: macOS
-    sources: [Mac, Shared]
-    dependencies:
-      - package: Sparkle
+    sources:
+      - Mac
+      - Shared
+      - iOS/PrivacyInfo.xcprivacy
     settings:
       base:
-        # The ids keep the old name: changing them wipes permissions, trusted devices and recents.
-        PRODUCT_BUNDLE_IDENTIFIER: com.enrique53xd.MacRemote
+        # Same id as the iPhone app, so both are one App Store listing (universal purchase).
+        PRODUCT_BUNDLE_IDENTIFIER: com.enrique53xd.MacRemote.iOS
         PRODUCT_NAME: Mando
         # Icon Composer icon (Shared/Mando.icon), the same on Mac, iPhone and Watch.
         ASSETCATALOG_COMPILER_APPICON_NAME: Mando
-        # No sandbox: injecting mouse events and media keys isn't possible inside one.
-        ENABLE_APP_SANDBOX: NO
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: APPSTORE $(inherited)
         ENABLE_HARDENED_RUNTIME: YES
-        SWIFT_OBJC_BRIDGING_HEADER: Mac/VirtualDisplay.h
+    entitlements:
+      path: Mac/Mando.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.server: true
+        com.apple.security.network.client: true
     info:
       path: Mac/Info.plist
       properties:
@@ -57,11 +60,8 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
-        # Updates: every GitHub release uploads its appcast.xml (see .github/workflows/release.yml).
-        SUFeedURL: https://github.com/Enrique53xD/mando/releases/latest/download/appcast.xml
-        # The private key is in the keychain (generate_keys account "mac-remote") and in the SPARKLE_PRIVATE_KEY secret.
-        SUPublicEDKey: 3aXC+S7sTmksCxGTD38mWlver1e0bsAVUYN25It6ays=
-        SUEnableAutomaticChecks: true
+        LSApplicationCategoryType: public.app-category.utilities
+        ITSAppUsesNonExemptEncryption: false
         NSLocalNetworkUsageDescription: So your iPhone can control this Mac on your local network.
         NSBonjourServices: [_macremote._tcp, _macremote._udp]
 
