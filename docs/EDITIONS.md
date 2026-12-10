@@ -8,7 +8,7 @@ Mando for Mac comes in two editions. The iPhone, iPad and Apple Watch app works 
 | Live screen with sound | Yes | Yes |
 | Apple Watch | Yes | Yes |
 | Extra display | Yes | No |
-| Terminal | Built in, several sessions | Over SSH, one persistent session |
+| Terminal | Built in, several sessions | Over SSH, several sessions |
 | Pointer shape on the phone | Matches the Mac (arrow, hand, text, resize) | Always an arrow |
 | Updates | Automatic (Sparkle) | Mac App Store |
 | Runs in the App Sandbox | No | Yes |
@@ -37,9 +37,9 @@ A sandboxed app can't give you a real shell, so the phone connects to macOS itse
 1. On the Mac: System Settings > General > Sharing, turn on **Remote Login** and make sure your user is allowed.
 2. On the phone: open the **Terminal** tab and sign in with your Mac user name and password.
 
-The shell runs inside `screen`, so it keeps going when you close the app. The password is stored in the phone's Keychain. The Mac's SSH key is remembered on first connection; if it changes, Mando refuses to sign in until you reset it.
+Each terminal runs inside `screen`, so it keeps going when you close the app. The password is stored in the phone's Keychain. The Mac's SSH key is remembered on first connection; if it changes, Mando refuses to sign in until you reset it.
 
-Limits: one session (use `Ctrl-A C` inside screen for more windows), 16 colors in some programs, and you have to tap **Open Terminal** again after a dropped connection.
+Limits: the list is kept on the phone and shows numbers instead of the running program, some programs get only 16 colors, and you have to open the terminal again after a dropped connection.
 
 ### Pointer is always an arrow
 The sandbox can't ask other apps what is under the pointer. Clicking works the same.
