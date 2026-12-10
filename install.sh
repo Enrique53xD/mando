@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")"
 command -v xcodegen >/dev/null || brew install xcodegen
 xcodegen
-xcodebuild -scheme MacRemote -configuration Release -destination 'platform=macOS' -derivedDataPath build build
+xcodebuild -project Mando.xcodeproj -scheme MacRemote -configuration Release -destination 'platform=macOS' -derivedDataPath build build
 osascript -e 'quit app "Mando"' 2>/dev/null || true
 rm -rf /Applications/Mando.app
 cp -R build/Build/Products/Release/Mando.app /Applications/
