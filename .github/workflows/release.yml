@@ -1,0 +1,98 @@
+name: Release Mac
+
+# To publish: git tag -a v1.1.0 -m "- Item 1
+# - Item 2" && git push origin v1.1.0
+# The tag message becomes the notes users see in the update window.
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  release:
+    runs-on: macos-26
+    permissions:
+      contents: write
+    env:
+      SIGN_ID: "Developer ID Application: Saul Gonzalez (T9Q68QP6GV)"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version and notes
+        run: |
+          echo "VERSION=${GITHUB_REF_NAME#v}" >> $GITHUB_ENV
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          git tag -l --format='%(contents)' "$GITHUB_REF_NAME" | sed '/^-----BEGIN PGP/,$d' > /tmp/notes.md
+
+      - name: Import Developer ID certificate
+        env:
+          CERT_P12: ${{ secrets.DEVELOPER_ID_CERT_P12 }}
+          CERT_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
+        run: |
+          echo "$CERT_P12" | base64 --decode > /tmp/cert.p12
+          security create-keychain -p ci ci.keychain
+          security default-keychain -s ci.keychain
+          security unlock-keychain -p ci ci.keychain
+          security import /tmp/cert.p12 -k ci.keychain -P "$CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k ci ci.keychain
+          rm /tmp/cert.p12
+
+      - name: Build
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app
+          brew install xcodegen
+          xcodegen
+          # The build number grows with every release: Sparkle compares CFBundleVersion.
+          xcodebuild archive -scheme MacRemote -configuration Release -derivedDataPath build \
+            -archivePath /tmp/Mando.xcarchive \
+            MARKETING_VERSION="$VERSION" CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" \
+            CODE_SIGN_IDENTITY="$SIGN_ID" CODE_SIGN_STYLE=Manual OTHER_CODE_SIGN_FLAGS="--keychain ci.keychain"
+          cat > /tmp/export.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>developer-id</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>$SIGN_ID</string>
+            <key>teamID</key><string>T9Q68QP6GV</string>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive -archivePath /tmp/Mando.xcarchive -exportPath /tmp/export -exportOptionsPlist /tmp/export.plist
+
+      - name: Notarize
+        env:
+          API_KEY: ${{ secrets.NOTARYTOOL_API_KEY }}
+          KEY_ID: ${{ secrets.NOTARYTOOL_KEY_ID }}
+          ISSUER_ID: ${{ secrets.NOTARYTOOL_ISSUER_ID }}
+        run: |
+          echo "$API_KEY" | base64 --decode > /tmp/key.p8
+          ditto -c -k --keepParent /tmp/export/Mando.app /tmp/notarize.zip
+          xcrun notarytool submit /tmp/notarize.zip --key /tmp/key.p8 --key-id "$KEY_ID" --issuer "$ISSUER_ID" --wait
+          xcrun stapler staple /tmp/export/Mando.app
+
+      - name: DMG and appcast
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          mkdir -p /tmp/dmg /tmp/updates
+          cp -R /tmp/export/Mando.app /tmp/dmg/
+          ln -s /Applications /tmp/dmg/Applications
+          hdiutil create -volname "Mando" -srcfolder /tmp/dmg -format UDZO "/tmp/updates/Mando-$VERSION.dmg"
+          codesign -s "$SIGN_ID" --keychain ci.keychain "/tmp/updates/Mando-$VERSION.dmg"
+          # HTML notes next to the DMG: generate_appcast puts them in the appcast.
+          python3 -c "
+          import sys, html
+          items = [html.escape(l.strip().lstrip('-* ')) for l in open('/tmp/notes.md') if l.strip()]
+          print('<ul>' + ''.join(f'<li>{i}</li>' for i in items) + '</ul>')
+          " > "/tmp/updates/Mando-$VERSION.html"
+          echo "$SPARKLE_PRIVATE_KEY" | build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_appcast \
+            --ed-key-file - --embed-release-notes --maximum-deltas 0 \
+            --download-url-prefix "https://github.com/${{ github.repository }}/releases/download/$GITHUB_REF_NAME/" \
+            /tmp/updates
+          cat /tmp/updates/appcast.xml
+
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "/tmp/updates/Mando-$VERSION.dmg" /tmp/updates/appcast.xml \
+            --title "Mando $VERSION" --notes-file /tmp/notes.md

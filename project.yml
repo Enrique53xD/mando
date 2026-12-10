@@ -1,0 +1,131 @@
+name: Mando
+
+options:
+  bundleIdPrefix: com.enrique53xd
+  developmentLanguage: en
+  createIntermediateGroups: true
+  deploymentTarget:
+    macOS: "26.0"
+    iOS: "26.0"
+    watchOS: "26.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: T9Q68QP6GV
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+packages:
+  SwiftTerm:
+    url: https://github.com/migueldeicaza/SwiftTerm
+    exactVersion: 1.18.0
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: 2.10.1
+
+targets:
+  MacRemote:
+    type: application
+    platform: macOS
+    sources: [Mac, Shared]
+    dependencies:
+      - package: Sparkle
+    settings:
+      base:
+        # The ids keep the old name: changing them wipes permissions, trusted devices and recents.
+        PRODUCT_BUNDLE_IDENTIFIER: com.enrique53xd.MacRemote
+        PRODUCT_NAME: Mando
+        # Icon Composer icon (Shared/Mando.icon), the same on Mac, iPhone and Watch.
+        ASSETCATALOG_COMPILER_APPICON_NAME: Mando
+        # No sandbox: injecting mouse events and media keys isn't possible inside one.
+        ENABLE_APP_SANDBOX: NO
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_OBJC_BRIDGING_HEADER: Mac/VirtualDisplay.h
+    info:
+      path: Mac/Info.plist
+      properties:
+        CFBundleDisplayName: Mando
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        # Updates: every GitHub release uploads its appcast.xml (see .github/workflows/release.yml).
+        SUFeedURL: https://github.com/Enrique53xD/mando/releases/latest/download/appcast.xml
+        # The private key is in the keychain (generate_keys account "mac-remote") and in the SPARKLE_PRIVATE_KEY secret.
+        SUPublicEDKey: 3aXC+S7sTmksCxGTD38mWlver1e0bsAVUYN25It6ays=
+        SUEnableAutomaticChecks: true
+        NSLocalNetworkUsageDescription: So your iPhone can control this Mac on your local network.
+        NSBonjourServices: [_macremote._tcp, _macremote._udp]
+
+  MacRemoteiOS:
+    type: application
+    platform: iOS
+    sources: [iOS, Shared]
+    dependencies:
+      - target: MacRemoteWatch
+      - package: SwiftTerm
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.enrique53xd.MacRemote.iOS
+        ASSETCATALOG_COMPILER_APPICON_NAME: Mando
+        TARGETED_DEVICE_FAMILY: "1,2"
+    info:
+      path: iOS/Info.plist
+      properties:
+        CFBundleDisplayName: Mando
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        ITSAppUsesNonExemptEncryption: false
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # iPad requires all four for multitasking; the app restricts them at runtime (Orientation).
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        NSLocalNetworkUsageDescription: To find and control your Mac on your local network.
+        NSBonjourServices: [_macremote._tcp, _macremote._udp]
+
+  MacRemoteWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - Watch
+      - path: Shared
+        includes: [Protocol.swift, Mando.icon]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.enrique53xd.MacRemote.iOS.watchkitapp
+        ASSETCATALOG_COMPILER_APPICON_NAME: Mando
+    info:
+      path: Watch/Info.plist
+      properties:
+        CFBundleDisplayName: Mando
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: com.enrique53xd.MacRemote.iOS
+
+  MacRemoteUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: MacRemoteiOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.enrique53xd.MacRemote.UITests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  MacRemote:
+    build:
+      targets:
+        MacRemote: all
+    run:
+      config: Release
+  MacRemoteiOS:
+    build:
+      targets:
+        MacRemoteiOS: all
+    run:
+      config: Release
+    test:
+      targets: [MacRemoteUITests]
