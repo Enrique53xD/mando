@@ -1,0 +1,59 @@
+name: App Store upload
+
+# Builds the `appstore` branch and uploads it to App Store Connect.
+#   gh workflow run appstore.yml --ref appstore -f platform=both
+# Repository secrets: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (base64 of the .p8, Admin role).
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        options: [both, ios, macos]
+        default: both
+
+jobs:
+  upload:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ios, scheme: MacRemoteiOS, destination: "generic/platform=iOS" }
+          - { name: macos, scheme: MacRemote, destination: "generic/platform=macOS" }
+    # App Store Connect rejects builds made with beta Xcode versions.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        if: inputs.platform == 'both' || inputs.platform == matrix.name
+
+      - name: Archive and upload
+        if: inputs.platform == 'both' || inputs.platform == matrix.name
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          if [ "$GITHUB_REF_NAME" != "appstore" ]; then
+            echo "Run this workflow on the appstore branch (--ref appstore)." && exit 1
+          fi
+          sudo xcode-select -s /Applications/Xcode_27.0.app
+          echo "$ASC_KEY_P8" | base64 --decode > "$RUNNER_TEMP/AuthKey.p8"
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$RUNNER_TEMP/AuthKey.p8"
+                -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          brew install xcodegen
+          xcodegen
+          xcodebuild archive -scheme "${{ matrix.scheme }}" -configuration Release \
+            -destination "${{ matrix.destination }}" -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER" "${auth[@]}"
+          cat > "$RUNNER_TEMP/export.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+          <key>method</key><string>app-store-connect</string>
+          <key>destination</key><string>upload</string>
+          <key>teamID</key><string>T9Q68QP6GV</string>
+          <key>signingStyle</key><string>automatic</string>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/app.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath "$RUNNER_TEMP/export" "${auth[@]}"

@@ -1,3 +1,4 @@
+#if !APPSTORE  // the sandbox can't host the user's shells; the phone uses SSH instead
 import Foundation
 import Darwin
 
@@ -570,3 +571,4 @@ final class TerminalLink {
         if let data = try? JSONEncoder().encode(event) { onEvent?(data) }
     }
 }
+#endif

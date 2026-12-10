@@ -1,3 +1,4 @@
+#if !APPSTORE  // CGVirtualDisplay is private API
 import CoreGraphics
 import Foundation
 
@@ -23,3 +24,4 @@ enum VirtualDisplay {
         return display.apply(s) ? display : nil
     }
 }
+#endif

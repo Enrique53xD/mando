@@ -4,8 +4,17 @@ Control your Mac from your iPhone, iPad or Apple Watch: trackpad and keyboard, l
 
 ## Download
 
-- **Mac**: get the DMG from the [latest release](https://github.com/Enrique53xD/mando/releases/latest), drag Mando to Applications and open it. It updates itself.
-- **iPhone and iPad**: App Store.
+**Mac**, full edition:
+
+```sh
+brew install --cask enrique53xd/mando/mando
+```
+
+or get `Mando.dmg` from the [latest release](https://github.com/Enrique53xD/mando/releases/latest). It updates itself.
+
+There is also a **Mac App Store edition**. It is sandboxed, so it has no extra display, its terminal goes over SSH and the pointer is always an arrow. [Compare editions and workarounds](docs/EDITIONS.md).
+
+**iPhone, iPad and Apple Watch**: App Store.
 
 Requires macOS 26 and iOS 26.
 
@@ -45,11 +54,6 @@ Requires Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 Set `DEVELOPMENT_TEAM` in `project.yml` to yours; with ad hoc signing macOS forgets the permissions on every build.
 
-## Releasing the Mac app
+## Releasing
 
-```sh
-git tag -a v1.1.0 -m "- What's new for users"
-git push origin v1.1.0
-```
-
-GitHub Actions signs with Developer ID, notarizes, builds the DMG and Sparkle's `appcast.xml`, and publishes the release. Installed apps pick it up on their own. Required repository secrets: `DEVELOPER_ID_CERT_P12`, `DEVELOPER_ID_CERT_PASSWORD`, `NOTARYTOOL_API_KEY`, `NOTARYTOOL_KEY_ID`, `NOTARYTOOL_ISSUER_ID` and `SPARKLE_PRIVATE_KEY`.
+See [docs/RELEASING.md](docs/RELEASING.md).

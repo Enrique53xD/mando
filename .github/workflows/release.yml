@@ -94,5 +94,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "/tmp/updates/Mando-$VERSION.dmg" /tmp/updates/appcast.xml \
+          # Fixed name so the Homebrew cask can always point at releases/latest/download/Mando.dmg.
+          cp "/tmp/updates/Mando-$VERSION.dmg" /tmp/Mando.dmg
+          gh release create "$GITHUB_REF_NAME" "/tmp/updates/Mando-$VERSION.dmg" /tmp/Mando.dmg /tmp/updates/appcast.xml \
             --title "Mando $VERSION" --notes-file /tmp/notes.md

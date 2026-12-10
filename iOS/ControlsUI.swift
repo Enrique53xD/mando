@@ -97,7 +97,8 @@ struct QuickActionsMenu: View {
                    systemImage: link.audioOn ? "speaker.wave.2.fill" : "speaker.slash") { link.audioOn.toggle() }
             Button("Macs", systemImage: "desktopcomputer") { link.showingPicker = true }
             Button(link.extending ? "Remove Display" : "Extra Display",
-                   systemImage: link.extending ? "rectangle.badge.xmark" : "rectangle.badge.plus") { link.toggleExtending() }
+                   // With the App Store edition of the Mac app it only explains why it isn't available.
+                   systemImage: link.isStoreMac ? "info.circle" : link.extending ? "rectangle.badge.xmark" : "rectangle.badge.plus") { link.toggleExtending() }
         }
     }
 }

@@ -22,6 +22,25 @@ final class PhoneLink: NSObject, ObservableObject {
         didSet {
             updateAudio()
             UIApplication.shared.isIdleTimerDisabled = isConnected  // keep the screen on while controlling
+            if !isConnected {  // the next Mac says what it is again
+                isStoreMac = false
+                ssh.showing = false
+            }
+        }
+    }
+    /// The Mac runs the App Store edition: no extra display, and terminals go over SSH.
+    @Published private(set) var isStoreMac = false
+    /// Sheet explaining the two editions of the Mac app.
+    @Published var showingEditions = false
+    let ssh = SSHTerminal()
+    /// IP or name of the connected Mac, also when it was found through Bonjour.
+    var macHost: String? {
+        guard case .hostPort(let host, _) = connection?.currentPath?.remoteEndpoint else { return nil }
+        switch host {
+        case .ipv4(let a): return String("\(a)".prefix { $0 != "%" })
+        case .ipv6(let a): return "\(a)"  // link-local needs its %interface
+        case .name(let name, _): return name
+        @unknown default: return nil
         }
     }
     /// If a working connection to a Mac drops, it retries a few times before giving up.
@@ -74,6 +93,10 @@ final class PhoneLink: NSObject, ObservableObject {
 
     /// Asks the Mac for an extra display the size of this window, or removes it.
     func toggleExtending() {
+        if isStoreMac {
+            showingEditions = true  // explains why it isn't there
+            return
+        }
         if extending {
             send(.stopExtending)
         } else {
@@ -460,6 +483,7 @@ final class PhoneLink: NSObject, ObservableObject {
             hostError = nil  // capture started fine: any earlier error no longer applies
         case .error(let text): hostError = text
         case .extendStopped: extending = false  // stays on the screen, now showing the main display
+        case .storeEdition: isStoreMac = true
         case .cursor, .cursorImage: break
         }
     }

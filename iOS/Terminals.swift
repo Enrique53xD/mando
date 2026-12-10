@@ -5,7 +5,7 @@ import SwiftTerm
 // Mac app is closed: when you come back they're requested again and their last output is redrawn.
 
 /// A terminal open on the phone: its view and that view's connection to the Mac.
-final class TermSession: NSObject, TerminalViewDelegate {
+final class TermSession: TermDelegate {
     let id: UInt32
     let view: TermView
     weak var store: TerminalStore?
@@ -19,10 +19,7 @@ final class TermSession: NSObject, TerminalViewDelegate {
         view = TermView(frame: .zero, font: TerminalStore.font(store.fontSize))
         super.init()
         view.terminalDelegate = self
-        view.nativeBackgroundColor = .black
-        view.nativeForegroundColor = UIColor(white: 0.92, alpha: 1)
-        view.keyboardAppearance = .dark
-        view.optionAsMetaKey = true
+        view.applyStyle()
         view.onLayout = { [weak self] in self?.attachIfReady() }
     }
 
@@ -44,15 +41,20 @@ final class TermSession: NSObject, TerminalViewDelegate {
 
     // MARK: TerminalViewDelegate
 
-    func send(source: TerminalView, data: ArraySlice<UInt8>) {
+    override func send(source: TerminalView, data: ArraySlice<UInt8>) {
         store?.send(.input(id: id, data: Data(data)))
     }
 
-    func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
+    override func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
         guard attached else { return }
         store?.send(.resize(id: id, cols: newCols, rows: newRows))
     }
+}
 
+/// What every terminal view needs; subclasses say where input and size changes go.
+class TermDelegate: NSObject, TerminalViewDelegate {
+    func send(source: TerminalView, data: ArraySlice<UInt8>) {}
+    func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {}
     func setTerminalTitle(source: TerminalView, title: String) {}
     func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
     func scrolled(source: TerminalView, position: Double) {}
@@ -70,6 +72,13 @@ final class TermSession: NSObject, TerminalViewDelegate {
 /// SwiftTerm view that reports once it has a size.
 final class TermView: TerminalView {
     var onLayout: (() -> Void)?
+
+    func applyStyle() {
+        nativeBackgroundColor = .black
+        nativeForegroundColor = UIColor(white: 0.92, alpha: 1)
+        keyboardAppearance = .dark
+        optionAsMetaKey = true
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()

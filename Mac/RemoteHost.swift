@@ -19,8 +19,10 @@ final class Client {
     var inFlight = 0
     var waitingKey = false
     var keyRequested = false
+#if !APPSTORE
     /// Connection to the terminal process, opened the first time the phone uses terminals.
     var terminals: TerminalLink?
+#endif
 
     init(_ connection: NWConnection) { self.connection = connection }
 }
@@ -84,8 +86,10 @@ final class RemoteHost: NSObject, ObservableObject {
     private var denied = Set<String>()  // rejected during this run: don't ask again
     /// Chains capture starts and stops so they don't overlap.
     private var streamTask: Task<Void, Never>?
+#if !APPSTORE
     /// Extra display created for the active phone (main only). Removed when it disconnects.
     private var virtualDisplay: CGVirtualDisplay?
+#endif
 
     private let maxInFlight = 1_500_000
     private let resumeBelow = 256_000
@@ -127,6 +131,7 @@ final class RemoteHost: NSObject, ObservableObject {
         }
         startListener()
         applyNoSleep()
+#if !APPSTORE
         // If the extra display is disconnected or mirrored from the Mac, the phone goes back to the normal one.
         CGDisplayRegisterReconfigurationCallback({ id, flags, info in
             guard let info, !flags.contains(.beginConfigurationFlag),
@@ -134,7 +139,10 @@ final class RemoteHost: NSObject, ObservableObject {
             let host = Unmanaged<RemoteHost>.fromOpaque(info).takeUnretainedValue()
             DispatchQueue.main.async { if host.virtualDisplay?.displayID == id { host.endExtending() } }
         }, Unmanaged.passUnretained(self).toOpaque())
+#endif
     }
+
+#if !APPSTORE
 
     /// Removes the extra display (main only) and returns to the main one. Capture switches first, then
     /// the display is removed: removing it mid-capture makes ScreenCaptureKit stop with an error.
@@ -147,6 +155,7 @@ final class RemoteHost: NSObject, ObservableObject {
             self.sendHost(.extendStopped)
         }
     }
+#endif
 
     /// Disconnects the connected phone (it can reconnect).
     func disconnectPhone() {
@@ -205,13 +214,17 @@ final class RemoteHost: NSObject, ObservableObject {
 
     private func remove(_ key: ObjectIdentifier) {
         guard let client = clients.removeValue(forKey: key) else { return }
+#if !APPSTORE
         client.terminals?.close()  // terminals stay alive in their own process
+#endif
         if let code = client.pairingCode { DispatchQueue.main.async { PairingPanel.close(code: code) } }  // left in the middle of pairing
         if active === client {
             active = nil
             restartStream(nil)
             DispatchQueue.main.async { Injector.releaseGameKeys(); Injector.releaseModifiers() }
+#if !APPSTORE
             afterStream { self.virtualDisplay = nil }
+#endif
         }
         publishPhones()
     }
@@ -287,6 +300,7 @@ final class RemoteHost: NSObject, ObservableObject {
             client.videoOn = on
             restartStream(on ? streamer.displayID : nil, recenter: on)  // no video means nothing gets captured either
         case .requestKeyFrame: streamer.requestKeyFrame()
+#if !APPSTORE  // in that build these fall to `default`, where Injector ignores them
         case .extendDisplay(let w, let h):
             guard (320...4096).contains(w), (320...4096).contains(h) else { return }
             DispatchQueue.main.async {
@@ -315,6 +329,7 @@ final class RemoteHost: NSObject, ObservableObject {
                 client.terminals = link
             }
             client.terminals?.send(request)
+#endif
         case .pointer(let x, let y):
             let display = streamer.displayID
             DispatchQueue.main.async { Injector.pointer(x: x, y: y, display: display) }
@@ -379,6 +394,9 @@ final class RemoteHost: NSObject, ObservableObject {
         DispatchQueue.main.async { Injector.releaseGameKeys(); Injector.releaseModifiers() }  // in case something was left stuck from before
         publishPhones()
         sendHost(.welcome(macName: macName), to: client)
+#if APPSTORE
+        sendHost(.storeEdition, to: client)
+#endif
         sendRemoteAddresses(to: client)
         restartStream(streamer.displayID)
         lastCursor = nil

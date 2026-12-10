@@ -31,6 +31,16 @@ struct ContentView: View {
             }
             .presentationDetents([.medium, .large])
         }
+        .sheet(isPresented: $link.showingEditions) {
+            NavigationStack {
+                MacEditions()
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { link.showingEditions = false }
+                        }
+                    }
+            }
+        }
     }
 
     /// Remote control is always portrait, gamepad always landscape; screen and terminal either way.
@@ -58,7 +68,11 @@ private struct MainTabs: View {
                 RemoteView().toolbarVisibility(.hidden, for: .tabBar)
             }
             Tab("Terminal", systemImage: "apple.terminal", value: PhoneLink.Mode.terminal) {
-                TerminalsView(store: link.terminals)
+                if link.isStoreMac {
+                    SSHTerminalsView(ssh: link.ssh, store: link.terminals)
+                } else {
+                    TerminalsView(store: link.terminals)
+                }
             }
             Tab("Gamepad", systemImage: "gamecontroller", value: PhoneLink.Mode.gamepad) {
                 GamepadView().toolbarVisibility(.hidden, for: .tabBar)
@@ -166,7 +180,7 @@ struct MacListView: View {
                             .foregroundStyle(.tint)
                             .symbolEffect(.breathe)
                         Text("Control your Mac from your iPhone").font(.headline)
-                        Text("Open Mando on your Mac and pick it below, or enter its IP address.")
+                        Text("You need Mando on your Mac too, from the Mac App Store or GitHub. Open it, then pick your Mac below or enter its IP address.")
                             .font(.subheadline).foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                         Button("How to Connect", systemImage: "questionmark.circle") { showingHelp = true }

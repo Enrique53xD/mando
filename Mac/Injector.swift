@@ -8,11 +8,20 @@ enum Injector {
     /// Last position we set; reading it from the system right after a move sometimes returns the previous one.
     private static var position: CGPoint?
 
+#if APPSTORE
+    // The sandbox has no Accessibility API, but posting events is allowed (System Settings lists it under Accessibility).
+    static var hasAccess: Bool { CGPreflightPostEventAccess() }
+
+    static func requestAccess() {
+        _ = CGRequestPostEventAccess()
+    }
+#else
     static var hasAccess: Bool { AXIsProcessTrusted() }
 
     static func requestAccess() {
         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
     }
+#endif
 
     static func run(_ command: RemoteCommand) {
         switch command {

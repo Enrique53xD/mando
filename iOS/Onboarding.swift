@@ -113,7 +113,7 @@ private struct OnboardingPage: View {
 
     private var message: String {
         switch index {
-        case 0: "Control your Mac from your iPhone, on the couch or from anywhere."
+        case 0: "Control your Mac from your iPhone. You also need Mando on your Mac, from the Mac App Store or GitHub."
         case 1: "Move the pointer, tap to click and scroll with two fingers. Media keys and shortcuts are a swipe away."
         case 2: "The first time, your Mac shows a 6-digit code. Type it here so nobody else can control your Mac."
         default: "See its screen, use its terminals, or turn your iPhone into a gamepad."

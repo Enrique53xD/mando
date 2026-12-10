@@ -20,6 +20,14 @@ packages:
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm
     exactVersion: 1.18.0
+  # SSH for the iPhone terminal when the Mac runs the App Store edition.
+  Citadel:
+    url: https://github.com/orlandos-nl/Citadel
+    exactVersion: 0.12.1
+  # Citadel's SSH fork handles the Mac password: pinned so it can't move on its own.
+  swift-nio-ssh:
+    url: https://github.com/Wellz26/swift-nio-ssh.git
+    exactVersion: 0.3.8
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
     from: 2.10.1
@@ -64,6 +72,7 @@ targets:
     dependencies:
       - target: MacRemoteWatch
       - package: SwiftTerm
+      - package: Citadel
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.enrique53xd.MacRemote.iOS
@@ -106,7 +115,7 @@ targets:
   MacRemoteUITests:
     type: bundle.ui-testing
     platform: iOS
-    sources: [UITests]
+    sources: [UITests, iOS/HostKeyTrust.swift]
     dependencies:
       - target: MacRemoteiOS
     settings:

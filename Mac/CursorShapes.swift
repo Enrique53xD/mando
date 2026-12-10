@@ -90,6 +90,9 @@ enum CursorShapes {
 
     /// Which cursor macOS would show at `p` (global coordinates, origin at top left).
     static func kind(at p: CGPoint) -> CursorKind {
+#if APPSTORE
+        return .arrow  // the sandbox can't inspect other apps
+#else
         var hit: AXUIElement?
         guard AXUIElementCopyElementAtPosition(systemWide, Float(p.x), Float(p.y), &hit) == .success, let hit else { return .arrow }
         // Chain of roles from the element upward (a few levels are enough).
@@ -113,6 +116,7 @@ enum CursorShapes {
         }
         if role == "AXWindow" { return windowEdge(first, p) }
         return .arrow
+#endif
     }
 
     /// At a window's edge macOS shows resize arrows.

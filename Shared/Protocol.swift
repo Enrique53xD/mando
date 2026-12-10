@@ -135,4 +135,7 @@ enum HostMessage: Codable {
     case error(String)
     /// The extra display was removed from the Mac (disconnected or mirrored): go back to normal.
     case extendStopped
+    /// Sent right after `welcome` by the Mac App Store build: it has no extra display and no
+    /// terminal service, so the phone hides the first and reaches terminals over SSH.
+    case storeEdition
 }

@@ -1,23 +1,35 @@
 import SwiftUI
 import ServiceManagement
+#if APPSTORE
+/// The App Store handles updates; this empty stand-in keeps the views' signatures the same.
+struct SPUUpdater {}
+#else
 import Sparkle
+#endif
 
 /// The same executable serves as the app (menu bar) and as the background terminal process.
 @main
 enum Launcher {
     static func main() {
+#if !APPSTORE
         if CommandLine.arguments.contains(TerminalDaemon.argument) { TerminalDaemon.run() }
+#endif
         MacRemoteApp.main()
     }
 }
 
 struct MacRemoteApp: App {
     @StateObject private var host = RemoteHost()
-    private let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+#if APPSTORE
+    private let updater = SPUUpdater()
+#else
+    private let controller = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
+    private var updater: SPUUpdater { controller.updater }
+#endif
 
     var body: some Scene {
         MenuBarExtra {
-            HostPanel(host: host, updater: updater.updater)
+            HostPanel(host: host, updater: updater)
         } label: {
             Image(nsImage: mandoGlyph(height: 17, active: !host.phones.isEmpty))
                 .accessibilityLabel(host.phones.isEmpty ? "Mando" : "Mando, connected")
@@ -118,6 +130,8 @@ struct HostPanel: View {
     @ObservedObject var host: RemoteHost
     let updater: SPUUpdater
     @State private var showingSettings = false
+    /// Only the App Store build has a row that opens this page.
+    @State private var showingEdition = false
     /// As in Zoundry: the first time the panel opens it shows the tour instead of the menu.
     @AppStorage("hasSeenTour") private var hasSeenTour = false
     /// This state is what gets animated; the stored one (AppStorage) changes without a transaction and would jump.
@@ -150,8 +164,19 @@ struct HostPanel: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
                                         removal: .move(edge: .trailing).combined(with: .opacity)))
+            } else if showingEdition {
+#if APPSTORE
+                StoreEditionPage {
+                    withAnimation(.easeInOut(duration: 0.3)) { showingEdition = false }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .transition(.asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity),
+                                        removal: .move(edge: .trailing).combined(with: .opacity)))
+#endif
             } else {
-                MainPage(host: host) {
+                MainPage(host: host, openEdition: {
+                    withAnimation(.easeInOut(duration: 0.3)) { showingEdition = true }
+                }) {
                     withAnimation(.easeInOut(duration: 0.3)) { showingSettings = true }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -162,12 +187,16 @@ struct HostPanel: View {
         }
         .frame(width: 300)
         .clipped()
-        .onDisappear { showingSettings = false }
+        .onDisappear {
+            showingSettings = false
+            showingEdition = false
+        }
     }
 }
 
 private struct MainPage: View {
     @ObservedObject var host: RemoteHost
+    let openEdition: () -> Void
     let openSettings: () -> Void
     @State private var awayExpanded = false
 
@@ -245,6 +274,9 @@ private struct MainPage: View {
             awayFromHome
             SectionDivider()
 
+#if APPSTORE
+            MenuRow("App Store Edition...", action: openEdition)
+#endif
             MenuRow("Mando Settings...", action: openSettings)
             MenuRow("Quit Mando") { NSApp.terminate(nil) }
                 .keyboardShortcut("q")
@@ -335,41 +367,10 @@ private struct SettingsPage: View {
     let back: () -> Void
     let showTour: () -> Void
     @State private var autoUpdates = true
-    @State private var backHovered = false
 
     var body: some View {
         VStack(spacing: 0) {
-            Button(action: back) {
-                HStack(spacing: 5) {
-                    Image(systemName: "chevron.left")
-                        .font(.headline)
-                        .fontWeight(.bold)
-                    Text("Settings")
-                        .font(.headline)
-                        .fontWeight(.bold)
-                    Spacer()
-                }
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .background(backHovered ? Color.primary.opacity(0.1) : .clear)
-            .cornerRadius(10)
-            .padding(.horizontal, 7)
-            .padding(.top, 10)
-            .onHover { backHovered = $0 }
-
-            Text("Go back to Mando")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 8)
-
-            Divider()
-                .padding(.bottom, 16)
-                .padding(.horizontal, 14)
+            PageHeader(title: "Settings", back: back)
 
             VStack(spacing: 6) {
                 Image(nsImage: NSApp.applicationIconImage)
@@ -387,9 +388,11 @@ private struct SettingsPage: View {
 
             SectionHeader("General")
             LaunchAtLoginRow()
+#if !APPSTORE
             SettingToggle("Automatically check for updates", isOn: $autoUpdates)
                 .onAppear { autoUpdates = updater.automaticallyChecksForUpdates }
                 .onChange(of: autoUpdates) { _, on in updater.automaticallyChecksForUpdates = on }
+#endif
             SettingToggle("Keep Mac awake",
                           info: "So you can reach it from anywhere. It never sleeps while an iPhone is connected.",
                           isOn: $host.noSleep)
@@ -398,6 +401,7 @@ private struct SettingsPage: View {
                           isOn: $host.noSleepOnlyOnAC)
                 .disabled(!host.noSleep)
                 .opacity(host.noSleep ? 1 : 0.4)
+#if !APPSTORE
             HoverRow(action: {
                 NSApp.activate()
                 updater.checkForUpdates()
@@ -411,6 +415,7 @@ private struct SettingsPage: View {
                 }
             }
             .padding(.top, 2)
+#endif
             HoverRow(action: showTour) {
                 HStack {
                     Image(systemName: "sparkles")
@@ -446,7 +451,101 @@ private struct SettingsPage: View {
     }
 }
 
+#if APPSTORE
+// MARK: - App Store edition
+
+/// What the sandboxed build can't do, and what to do instead.
+private struct StoreEditionPage: View {
+    let back: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PageHeader(title: "App Store Edition", back: back)
+
+            section("Extra Display",
+                    "Not included: macOS only allows it through a private API. To use it, install the full edition.")
+            section("Terminal",
+                    "Terminals go over SSH. On this Mac, open System Settings > General > Sharing and turn on Remote Login. On your iPhone, open the Terminal tab and sign in with your Mac user name and password. With screen, sessions survive closing the app.")
+            section("Pointer",
+                    "Your iPhone always draws it as an arrow. To see other shapes, install the full edition.")
+            section("Updates", "Updates come from the App Store.")
+            section("Full Edition",
+                    "Download it from GitHub, or run:\nbrew install --cask enrique53xd/mando/mando\nBefore installing it, quit this one (both use port 7420) and move it to the Trash (both are named Mando).")
+
+            HoverRow(action: {
+                NSWorkspace.shared.open(URL(string: "https://github.com/Enrique53xD/mando/releases/latest")!)
+            }) {
+                HStack {
+                    Image(systemName: "arrow.up.right.square")
+                        .frame(width: 16, height: 16)
+                    Text("Get the Full Edition")
+                        .font(.subheadline)
+                    Spacer()
+                }
+            }
+        }
+        .padding(.bottom, 6)
+    }
+
+    private func section(_ title: String, _ text: String) -> some View {
+        VStack(spacing: 0) {
+            SectionHeader(title)
+            Text(text)
+                .font(.caption)
+                .textSelection(.enabled)  // to copy the brew command
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+        }
+        .padding(.bottom, 12)
+    }
+}
+#endif
+
 // MARK: - Shared pieces (copied from Zoundry)
+
+/// Title of a page inside the panel; the whole title goes back to the menu.
+private struct PageHeader: View {
+    let title: String
+    let back: () -> Void
+    @State private var backHovered = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Button(action: back) {
+                HStack(spacing: 5) {
+                    Image(systemName: "chevron.left")
+                        .font(.headline)
+                        .fontWeight(.bold)
+                    Text(title)
+                        .font(.headline)
+                        .fontWeight(.bold)
+                    Spacer()
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .background(backHovered ? Color.primary.opacity(0.1) : .clear)
+            .cornerRadius(10)
+            .padding(.horizontal, 7)
+            .padding(.top, 10)
+            .onHover { backHovered = $0 }
+
+            Text("Go back to Mando")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+
+            Divider()
+                .padding(.bottom, 16)
+                .padding(.horizontal, 14)
+        }
+    }
+}
 
 /// Zoundry's highlight: 7/3 inner padding, primary 0.1 background with radius 10, 7 on the sides.
 struct HoverRow<Content: View>: View {
