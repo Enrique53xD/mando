@@ -42,6 +42,11 @@ final class SSHTerminal: TermDelegate, ObservableObject {
     @Published private(set) var keyChanged = false
     /// User name of the saved login; nil = signed out.
     @Published private(set) var user: String?
+    /// Terminal numbers of this Mac, each one a `screen` session there.
+    @Published private(set) var terminals: [Int] = [] {
+        didSet { UserDefaults.standard.set(terminals, forKey: "sshTerminals." + mac) }
+    }
+    private(set) var current = 1
 
     private(set) var view: TermView?
     private var mac = ""
@@ -60,11 +65,37 @@ final class SSHTerminal: TermDelegate, ObservableObject {
         self.mac = mac
         self.host = host
         user = saved?.user
+        terminals = UserDefaults.standard.array(forKey: "sshTerminals." + mac) as? [Int] ?? []
     }
 
     func signIn(user: String, password: String, fontSize: CGFloat) {
         typed = .init(user: user, password: password)
-        open(fontSize: fontSize)
+        open(terminals.first ?? 1, fontSize: fontSize)
+    }
+
+    func create(fontSize: CGFloat) {
+        open((terminals.max() ?? 0) + 1, fontSize: fontSize)
+    }
+
+    /// Ends the session on the Mac too.
+    func close(_ number: Int) {
+        terminals.removeAll { $0 == number }
+        if showing && current == number { showing = false }
+        // Only to an already trusted Mac.
+        guard let host, let login = saved, let key = SSHKeychain.read(.hostKey, mac) else { return }
+        Task {
+            do {
+                try await SSHShell.run(host: host, user: login.user, password: login.password,
+                                       pinned: String(decoding: key, as: UTF8.self), cols: 80, rows: 24,
+                                       command: SSHShell.closeSession(number), input: AsyncStream { $0.finish() },
+                                       opened: { _ in }, output: { _ in })
+            } catch {
+                await MainActor.run {
+                    self.error = "Couldn't close Terminal \(number) on the Mac: \(error.localizedDescription)"
+                    self.terminals = (self.terminals + [number]).sorted()
+                }
+            }
+        }
     }
 
     func signOut() {
@@ -80,8 +111,10 @@ final class SSHTerminal: TermDelegate, ObservableObject {
         signOut()
     }
 
-    func open(fontSize: CGFloat) {
+    func open(_ number: Int, fontSize: CGFloat) {
         stop()
+        current = number
+        if !terminals.contains(number) { terminals.append(number) }
         error = nil
         keyChanged = false
         let v = TermView(frame: .zero, font: TerminalStore.font(fontSize))
@@ -112,6 +145,7 @@ final class SSHTerminal: TermDelegate, ObservableObject {
         typed = nil
         guard let host else { return fail("Couldn't find the Mac's address. Reconnect and try again.") }
         let mac = mac
+        let command = SSHShell.persistentSession(current)
         let pinned = SSHKeychain.read(.hostKey, mac).map { String(decoding: $0, as: UTF8.self) }
         let size = view.getTerminal()
         let (cols, rows) = (size.cols, size.rows)
@@ -121,7 +155,7 @@ final class SSHTerminal: TermDelegate, ObservableObject {
         task = Task { @MainActor [weak self] in
             do {
                 try await SSHShell.run(host: host, user: login.user, password: login.password, pinned: pinned,
-                                       cols: cols, rows: rows, input: stream,
+                                       cols: cols, rows: rows, command: command, input: stream,
                                        opened: { fingerprint in
                     await MainActor.run {
                         guard let self, !Task.isCancelled else { return }
@@ -201,9 +235,15 @@ struct SSHTerminalsView: View {
                 }
                 if let name = ssh.user {
                     Section {
-                        Button("Open Terminal", systemImage: "apple.terminal") { ssh.open(fontSize: store.fontSize) }
+                        ForEach(ssh.terminals, id: \.self) { n in
+                            Button("Terminal \(n)", systemImage: "apple.terminal") { ssh.open(n, fontSize: store.fontSize) }
+                                .swipeActions {
+                                    Button("Close", systemImage: "xmark", role: .destructive) { ssh.close(n) }
+                                }
+                        }
+                        Button("New Terminal", systemImage: "plus") { ssh.create(fontSize: store.fontSize) }
                     } footer: {
-                        Text("Signed in as \(name). The session keeps running on your Mac when you close the app.")
+                        Text("Signed in as \(name). Terminals keep running on your Mac when you close the app. Swipe to close one.")
                     }
                     Section {
                         Button("Sign Out and Forget Password", role: .destructive) {
@@ -257,7 +297,7 @@ struct SSHTerminalsView: View {
                 .padding(.horizontal, 4)
                 .background(Color.black.ignoresSafeArea())
                 .overlay { if ssh.connecting { ProgressView("Connecting…").tint(.white).foregroundStyle(.white) } }
-                .navigationTitle("Terminal")
+                .navigationTitle("Terminal \(ssh.current)")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbarColorScheme(.dark, for: .navigationBar)
                 .toolbarVisibility(.hidden, for: .tabBar)
@@ -269,6 +309,8 @@ struct SSHTerminalsView: View {
                                 Button("Smaller", systemImage: "textformat.size.smaller") { store.fontSize = max(8, store.fontSize - 1) }
                                 Button("Larger", systemImage: "textformat.size.larger") { store.fontSize = min(24, store.fontSize + 1) }
                             }
+                            Button("New Terminal", systemImage: "plus") { ssh.create(fontSize: store.fontSize) }
+                            Button("Close Terminal", systemImage: "xmark.circle", role: .destructive) { ssh.close(ssh.current) }
                         }
                     }
                 }
